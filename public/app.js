@@ -1956,12 +1956,17 @@
   }
 
   async function saveSettingsPayload(showNotification = true) {
+    const courseTitle = $("set-course-title").value.trim();
+    if (!courseTitle) {
+      $("set-course-title").focus();
+      throw new Error("กรุณากรอกชื่อหลักสูตร / โครงการอบรม");
+    }
     const payload = {
       criteria_mode: $("set-criteria-mode").value,
       criteria_value: Number($("set-criteria-value").value || 1),
       criteria_require_mandatory: $("set-require-mandatory").checked,
       allow_peer_view_pending: $("set-allow-peer-pending").checked,
-      course_title: $("set-course-title").value.trim(),
+      course_title: courseTitle,
       organization_name: $("set-org-name").value.trim(),
       signer_name: $("set-signer-name").value.trim(),
       signer_title: $("set-signer-title").value.trim(),
@@ -1982,12 +1987,16 @@
 
   async function handleSaveSettings(e) {
     e.preventDefault();
+    const btns = Array.from($("form-admin-settings").querySelectorAll('button[type="submit"]'));
+    btns.forEach((b) => (b.disabled = true));
     try {
       await saveSettingsPayload(true);
       await loadAdminOverview();
       renderAdminSettings();
     } catch (err) {
       showToast(err.message, "error");
+    } finally {
+      btns.forEach((b) => (b.disabled = false));
     }
   }
 
