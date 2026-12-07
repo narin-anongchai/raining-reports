@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ระบบส่งงานและติดตามผลการอบรม</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Noto+Serif+Thai:wght@400;600;700&family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Loading splash -->
+    <div id="loading-view" class="center-screen">
+      <div class="spinner" aria-label="กำลังโหลด"></div>
+      <p class="muted">กำลังเชื่อมต่อระบบส่งงานอบรม...</p>
+    </div>
+
+    <!-- Auth / Landing View -->
+    <main id="auth-view" class="auth-layout hidden">
+      <section class="auth-hero">
+        <div class="brand-chip" id="auth-org-name">ศูนย์พัฒนาทักษะและนวัตกรรมดิจิทัล</div>
+        <h1 class="hero-title" id="auth-course-title">ระบบส่งงานจากการอบรม</h1>
+        <p class="hero-subtitle">
+          ส่งลิงก์ผลงานตามโจทย์ที่กำหนด แลกเปลี่ยนเรียนรู้จากผลงานของเพื่อนร่วมรุ่น
+          ติดตามผลการยืนยันจากผู้ดูแลระบบ และรับใบประกาศนียบัตรทันทีเมื่อผ่านเกณฑ์
+        </p>
+
+        <div class="hero-stats" id="auth-stats">
+          <div class="stat-pill">
+            <span class="stat-pill-value" id="stat-home-assignments">-</span>
+            <span class="stat-pill-label">งานที่เปิดรับส่ง</span>
+          </div>
+          <div class="stat-pill">
+            <span class="stat-pill-value" id="stat-home-trainees">-</span>
+            <span class="stat-pill-label">ผู้เข้าอบรมในระบบ</span>
+          </div>
+          <div class="stat-pill">
+            <span class="stat-pill-value" id="stat-home-submissions">-</span>
+            <span class="stat-pill-label">ผลงานที่ส่งแล้ว</span>
+          </div>
+        </div>
+
+        <div class="flow-steps">
+          <div class="flow-step">
+            <span class="step-num">1</span>
+            <div>
+              <strong>ส่งงานเป็นลิงก์</strong>
+              <p>แนบลิงก์ Google Docs, Figma, Canva หรือเว็บผลงานแล้วกดส่ง</p>
+            </div>
+          </div>
+          <div class="flow-step">
+            <span class="step-num">2</span>
+            <div>
+              <strong>Admin ตรวจและยืนยัน</strong>
+              <p>ผู้ดูแลตรวจสอบความถูกต้อง กดยืนยัน หรือให้คำแนะนำแก้ไข</p>
+            </div>
+          </div>
+          <div class="flow-step">
+            <span class="step-num">3</span>
+            <div>
+              <strong>ผ่านเกณฑ์รับใบประกาศฯ</strong>
+              <p>เมื่อผ่านครบตามเกณฑ์ที่กำหนด ปลดล็อกและพิมพ์ใบประกาศนียบัตรได้ทันที</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="auth-card-wrap">
+        <div class="card auth-card">
+          <div class="segmented-control" role="tablist" aria-label="เลือกบทบาทการเข้าสู่ระบบ">
+            <button type="button" class="seg-btn active" id="tab-login-trainee" role="tab" aria-selected="true">
+              ผู้เข้าอบรม
+            </button>
+            <button type="button" class="seg-btn" id="tab-login-admin" role="tab" aria-selected="false">
+              ผู้ดูแลระบบ (Admin)
+            </button>
+          </div>
+
+          <!-- Trainee Login Form -->
+          <form id="form-trainee-login" class="stack-md">
+            <div>
+              <h2 class="card-title">เข้าสู่ระบบผู้เข้าอบรม</h2>
+              <p class="card-desc">กรอกรหัสประจำตัวผู้เข้าอบรมและชื่อ-นามสกุล (หากเข้าใช้งานครั้งแรก ระบบจะลงทะเบียนให้อัตโนมัติ)</p>
+            </div>
+
+            <div class="field">
+              <label for="login-code">รหัสผู้เข้าอบรม <span class="req">*</span></label>
+              <input id="login-code" name="code" type="text" placeholder="เช่น TR-001 หรือรหัสพนักงาน" required autocomplete="username" />
+            </div>
+
+            <div class="field">
+              <label for="login-name">ชื่อ-นามสกุล <span class="hint">(จำเป็นสำหรับผู้เข้าอบรมใหม่)</span></label>
+              <input id="login-name" name="name" type="text" placeholder="เช่น สมหญิง ตั้งใจเรียน" autocomplete="name" />
+            </div>
+
+            <div class="field">
+              <label for="login-dept">หน่วยงาน / แผนก <span class="hint">(ไม่บังคับ)</span></label>
+              <input id="login-dept" name="department" type="text" placeholder="เช่น ฝ่ายพัฒนาดิจิทัล" />
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-lg btn-block">เข้าสู่ระบบเพื่อส่งงาน</button>
+
+            <div class="demo-box">
+              <div class="demo-box-title">ทดลองใช้งานด่วนด้วยบัญชีตัวอย่าง:</div>
+              <div class="demo-chips">
+                <button type="button" class="chip-btn" data-demo-code="TR-001">TR-001 (ผ่านเกณฑ์แล้ว)</button>
+                <button type="button" class="chip-btn" data-demo-code="TR-002">TR-002 (รอตรวจงาน)</button>
+                <button type="button" class="chip-btn" data-demo-code="TR-003">TR-003 (มีงานต้องแก้ไข)</button>
+              </div>
+            </div>
+          </form>
+
+          <!-- Admin Login Form -->
+          <form id="form-admin-login" class="stack-md hidden">
+            <div>
+              <h2 class="card-title">เข้าสู่ระบบผู้ดูแล (Admin)</h2>
+              <p class="card-desc">สำหรับสร้างหัวข้องาน ตรวจยืนยันความถูกต้องของผลงาน และกำหนดเกณฑ์การผ่านอบรม</p>
+            </div>
+
+            <div class="field">
+              <label for="admin-password">รหัสผ่านผู้ดูแลระบบ <span class="req">*</span></label>
+              <input id="admin-password" name="password" type="password" placeholder="กรอกรหัสผ่าน Admin" required autocomplete="current-password" />
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-lg btn-block">เข้าสู่หน้าจัดการ Admin</button>
+
+            <p class="muted small text-center">รหัสผ่านเริ่มต้น: <code>admin1234</code> (สามารถเปลี่ยนได้ในเมนูตั้งค่า)</p>
+          </form>
+        </div>
+      </section>
+    </main>
+
+    <!-- Authenticated Workspace Shell -->
+    <div id="workspace-view" class="workspace hidden">
+      <header class="topbar no-print">
+        <div class="topbar-inner">
+          <div class="topbar-brand">
+            <div class="brand-mark" aria-hidden="true">TR</div>
+            <div class="brand-text">
+              <div class="brand-title" id="nav-course-title">ระบบส่งงานการอบรม</div>
+              <div class="brand-sub" id="nav-org-name">Training Portal</div>
+            </div>
+          </div>
+
+          <nav class="nav-tabs" id="main-nav" aria-label="เมนูหลัก"></nav>
+
+          <div class="topbar-user">
+            <div class="user-pill">
+              <span class="user-avatar" id="user-avatar">U</span>
+              <div class="user-meta">
+                <span class="user-name" id="user-display-name">ผู้ใช้งาน</span>
+                <span class="user-role" id="user-display-sub">รหัส</span>
+              </div>
+            </div>
+            <button type="button" id="btn-logout" class="btn btn-ghost btn-sm">ออกจากระบบ</button>
+          </div>
+        </div>
+      </header>
+
+      <main class="main-content">
+        <!-- TRAINEE: My Assignments -->
+        <section id="view-trainee-assignments" class="page-section hidden">
+          <div id="trainee-progress-banner" class="progress-hero"></div>
+          <div class="section-header">
+            <div>
+              <h2>รายการงานที่ได้รับมอบหมาย</h2>
+              <p class="muted">แนบลิงก์ผลงานที่เปิดสิทธิ์การเข้าถึงแล้วกดปุ่มส่งงาน เพื่อให้ Admin ตรวจสอบและยืนยัน</p>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm" id="btn-refresh-trainee">รีเฟรชสถานะ</button>
+          </div>
+          <div id="trainee-assignment-list" class="assignment-stack"></div>
+        </section>
+
+        <!-- SHARED: Peer Gallery -->
+        <section id="view-peers" class="page-section hidden">
+          <div class="section-header">
+            <div>
+              <h2>ผลงานของเพื่อนผู้เข้าอบรม</h2>
+              <p class="muted" id="peers-subtitle">สำรวจและเรียนรู้จากลิงก์ผลงานที่เพื่อนร่วมรุ่นส่งเข้ามา</p>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm" id="btn-refresh-peers">รีเฟรชรายการ</button>
+          </div>
+
+          <div class="filter-bar card">
+            <div class="filter-group">
+              <label for="peer-filter-assignment">หัวข้องาน</label>
+              <select id="peer-filter-assignment">
+                <option value="">ทุกหัวข้องาน</option>
+              </select>
+            </div>
+            <div class="filter-group">
+              <label for="peer-filter-status">สถานะ</label>
+              <select id="peer-filter-status">
+                <option value="">ทุกสถานะ</option>
+                <option value="approved">ยืนยันความถูกต้องแล้ว</option>
+                <option value="pending">รอการตรวจสอบ</option>
+              </select>
+            </div>
+            <div class="filter-group filter-grow">
+              <label for="peer-filter-search">ค้นหาเพื่อนหรือหมายเหตุ</label>
+              <input id="peer-filter-search" type="search" placeholder="พิมพ์ชื่อเพื่อน, รหัส, แผนก หรือคำค้น..." />
+            </div>
+          </div>
+
+          <div id="peer-gallery-grid" class="peer-grid"></div>
+        </section>
+
+        <!-- TRAINEE / PREVIEW: Certificate View -->
+        <section id="view-certificate" class="page-section hidden">
+          <div class="section-header no-print">
+            <div>
+              <h2>ใบประกาศนียบัตรการผ่านการอบรม</h2>
+              <p class="muted">ออกให้โดยอัตโนมัติเมื่อส่งงานและได้รับการยืนยันครบตามเกณฑ์ที่ผู้ดูแลกำหนด</p>
+            </div>
+            <div class="action-row" id="cert-actions">
+              <button type="button" class="btn btn-outline hidden" id="btn-back-to-matrix">← กลับหน้าสรุปผล</button>
+              <button type="button" class="btn btn-outline" id="btn-download-cert-png">ดาวน์โหลดภาพ (PNG)</button>
+              <button type="button" class="btn btn-primary" id="btn-print-cert">พิมพ์ / บันทึกเป็น PDF</button>
+            </div>
+          </div>
+
+          <div id="certificate-locked-box" class="card empty-state hidden no-print"></div>
+
+          <div id="certificate-stage" class="cert-stage hidden">
+            <article class="certificate-paper" id="certificate-paper">
+              <div class="cert-outer-border">
+                <div class="cert-inner-border">
+                  <div class="cert-corner tl"></div>
+                  <div class="cert-corner tr"></div>
+                  <div class="cert-corner bl"></div>
+                  <div class="cert-corner br"></div>
+
+                  <div class="cert-header">
+                    <div class="cert-logo-slot">
+                      <img id="cert-logo-img" class="cert-logo-img hidden" alt="โลโก้โรงเรียน/หน่วยงาน" />
+                      <div class="cert-seal" id="cert-default-seal" aria-hidden="true">
+                        <svg viewBox="0 0 64 64" width="54" height="54" fill="none">
+                          <circle cx="32" cy="32" r="28" stroke="#b45309" stroke-width="2.5" fill="#fef3c7"/>
+                          <circle cx="32" cy="32" r="22" stroke="#d97706" stroke-width="1.2" stroke-dasharray="3 2"/>
+                          <path d="M23 32.5L29 38.5L42 25.5" stroke="#1e3a8a" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                      </div>
+                    </div>
+                    <div class="cert-org" id="cert-org-name">หน่วยงานจัดการอบรม</div>
+                    <div class="cert-kicker">CERTIFICATE OF COMPLETION</div>
+                    <h1 class="cert-heading">ใบประกาศนียบัตร</h1>
+                  </div>
+
+                  <div class="cert-body">
+                    <p class="cert-lead">ขอมอบใบประกาศนียบัตรฉบับนี้เพื่อแสดงว่า</p>
+                    <div class="cert-recipient" id="cert-recipient-name">ชื่อ-นามสกุล</div>
+                    <div class="cert-recipient-meta" id="cert-recipient-meta"></div>
+                    <p class="cert-desc">
+                      ได้เข้าร่วมการอบรมและส่งผลงานผ่านการประเมินตามเกณฑ์ที่กำหนดครบถ้วนในหลักสูตร
+                    </p>
+                    <div class="cert-course" id="cert-course-name">ชื่อหลักสูตร</div>
+                    <p class="cert-date-line">
+                      ให้ไว้ ณ วันที่ <strong id="cert-issued-date">-</strong>
+                    </p>
+                  </div>
+
+                  <div class="cert-footer">
+                    <div class="cert-verify">
+                      <div class="cert-code-label">เลขที่ใบประกาศนียบัตร</div>
+                      <div class="cert-code-value" id="cert-code-value">CERT-XXXX</div>
+                      <div class="cert-criteria-note" id="cert-criteria-note"></div>
+                    </div>
+                    <div class="cert-signature">
+                      <div class="cert-sig-img-wrap">
+                        <img id="cert-sig-img" class="cert-sig-img hidden" alt="ลายเซ็นผู้อำนวยการ" />
+                      </div>
+                      <div class="cert-sig-line"></div>
+                      <div class="cert-signer-name" id="cert-signer-name">ผู้ลงนาม</div>
+                      <div class="cert-signer-title" id="cert-signer-title">ตำแหน่ง</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </article>
+
+            <article class="certificate-template-paper hidden" id="certificate-template-paper">
+              <img id="cert-template-bg" class="cert-template-bg" alt="เทมเพลตเกียรติบัตร" />
+              <div id="cert-overlay-name" class="cert-overlay-text"></div>
+              <div id="cert-overlay-code" class="cert-overlay-text"></div>
+            </article>
+          </div>
+        </section>
+
+        <!-- ADMIN: Review Submissions -->
+        <section id="view-admin-review" class="page-section hidden">
+          <div class="kpi-grid" id="admin-kpi-grid"></div>
+
+          <div class="section-header">
+            <div>
+              <h2>ตรวจและยืนยันความถูกต้องของงาน</h2>
+              <p class="muted">คลิกลิงก์ผลงานเพื่อตรวจสอบ จากนั้นกดปุ่มยืนยัน หรือส่งกลับแก้ไขพร้อมข้อเสนอแนะ</p>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm" id="btn-refresh-admin">รีเฟรชข้อมูล</button>
+          </div>
+
+          <div class="filter-bar card">
+            <div class="filter-group">
+              <label for="admin-filter-status">สถานะงาน</label>
+              <select id="admin-filter-status">
+                <option value="pending">รอการยืนยัน</option>
+                <option value="">ทั้งหมด</option>
+                <option value="approved">ยืนยันแล้ว</option>
+                <option value="revision">ส่งกลับแก้ไข</option>
+              </select>
+            </div>
+            <div class="filter-group">
+              <label for="admin-filter-assignment">หัวข้องาน</label>
+              <select id="admin-filter-assignment">
+                <option value="">ทุกหัวข้องาน</option>
+              </select>
+            </div>
+            <div class="filter-group filter-grow">
+              <label for="admin-filter-search">ค้นหาผู้เข้าอบรม</label>
+              <input id="admin-filter-search" type="search" placeholder="พิมพ์ชื่อ, รหัส หรือแผนก..." />
+            </div>
+          </div>
+
+          <div id="admin-review-list" class="review-stack"></div>
+        </section>
+
+        <!-- ADMIN: Manage Assignments -->
+        <section id="view-admin-assignments" class="page-section hidden">
+          <div class="section-header">
+            <div>
+              <h2>จัดการหัวข้องานอบรม</h2>
+              <p class="muted">สร้างงานใหม่ แก้ไขโจทย์ กำหนดว่าเป็นงานบังคับ หรือเปิด/ปิดการรับส่งงาน</p>
+            </div>
+            <button type="button" class="btn btn-primary" id="btn-open-new-assignment">+ สร้างงานใหม่</button>
+          </div>
+          <div id="admin-assignment-list" class="assignment-stack"></div>
+        </section>
+
+        <!-- ADMIN: Trainee Progress Matrix -->
+        <section id="view-admin-trainees" class="page-section hidden">
+          <div class="section-header">
+            <div>
+              <h2>รายชื่อและตารางติดตามผลผู้เข้าอบรม</h2>
+              <p class="muted" id="admin-matrix-criteria-label">สรุปสถานะการส่งงานของผู้เข้าอบรมทุกคน</p>
+            </div>
+            <div class="action-row">
+              <button type="button" class="btn btn-primary" id="btn-open-new-trainee">+ เพิ่มผู้เข้าอบรม</button>
+              <button type="button" class="btn btn-outline" id="btn-open-import-trainees">📥 นำเข้ารายชื่อ (Excel / CSV)</button>
+              <a href="/api/admin/export.csv" class="btn btn-outline" download>ส่งออก CSV</a>
+            </div>
+          </div>
+          <div class="card table-card">
+            <div class="table-scroll" id="admin-matrix-wrap"></div>
+          </div>
+        </section>
+
+        <!-- ADMIN: Criteria & Settings -->
+        <section id="view-admin-settings" class="page-section hidden">
+          <div class="section-header">
+            <div>
+              <h2>กำหนดเกณฑ์การผ่านอบรม & ตั้งค่าใบประกาศนียบัตร</h2>
+              <p class="muted">ปรับเกณฑ์การผ่านการอบรมและข้อความบนใบประกาศนียบัตรได้ตลอดเวลา ระบบจะคำนวณสถานะผู้เข้าอบรมให้อัตโนมัติ</p>
+            </div>
+          </div>
+
+          <form id="form-admin-settings" class="settings-grid">
+            <div class="card stack-md">
+              <h3 class="sub-heading">เกณฑ์การผ่านการอบรม (Completion Criteria)</h3>
+
+              <div class="field">
+                <label for="set-criteria-mode">รูปแบบเกณฑ์การผ่าน</label>
+                <select id="set-criteria-mode" name="criteria_mode">
+                  <option value="all_active">ผ่านการยืนยันครบทุกงานที่เปิดอยู่</option>
+                  <option value="min_count">ผ่านการยืนยันอย่างน้อย N งาน</option>
+                  <option value="min_percent">ผ่านการยืนยันอย่างน้อย X% ของงานทั้งหมด</option>
+                </select>
+              </div>
+
+              <div class="field" id="criteria-value-wrap">
+                <label for="set-criteria-value" id="criteria-value-label">จำนวนงานขั้นต่ำที่ต้องผ่านการยืนยัน</label>
+                <input id="set-criteria-value" name="criteria_value" type="number" min="1" max="100" value="3" />
+              </div>
+
+              <label class="checkbox-row">
+                <input type="checkbox" id="set-require-mandatory" name="criteria_require_mandatory" />
+                <span>
+                  <strong>ต้องผ่านงานบังคับ (Required) ครบทุกชิ้นด้วย</strong>
+                  <small>ผู้เข้าอบรมจะผ่านเกณฑ์ก็ต่อเมื่อผ่านจำนวนขั้นต่ำและผ่านงานบังคับครบ</small>
+                </span>
+              </label>
+
+              <label class="checkbox-row">
+                <input type="checkbox" id="set-allow-peer-pending" name="allow_peer_view_pending" />
+                <span>
+                  <strong>อนุญาตให้ผู้เข้าอบรมดูงานเพื่อนที่ยังรอตรวจได้</strong>
+                  <small>หากปิดตัวเลือกนี้ ผู้เข้าอบรมจะเห็นเฉพาะผลงานเพื่อนที่ Admin ยืนยันแล้ว</small>
+                </span>
+              </label>
+
+              <div class="criteria-preview-box" id="criteria-live-preview"></div>
+            </div>
+
+            <div class="card stack-md">
+              <h3 class="sub-heading">รูปแบบเกียรติบัตรและข้อมูลหลักสูตร</h3>
+
+              <div class="field">
+                <label>เลือกรูปแบบเกียรติบัตรที่ต้องการใช้งาน</label>
+                <div class="mode-selector">
+                  <label class="mode-option">
+                    <input type="radio" name="cert_mode" id="radio-cert-mode-template" value="template" />
+                    <span>
+                      <strong>ใช้ภาพเทมเพลตของฉันเอง</strong>
+                      <small>ใส่เฉพาะ ชื่อ-นามสกุล และ เลขที่เกียรติบัตร ลงบนภาพที่ตกแต่งไว้แล้ว</small>
+                    </span>
+                  </label>
+                  <label class="mode-option">
+                    <input type="radio" name="cert_mode" id="radio-cert-mode-standard" value="standard" checked />
+                    <span>
+                      <strong>ใช้แบบมาตรฐานของระบบ</strong>
+                      <small>ระบบจัดวางกรอบ โลโก้ ข้อความ และลายเซ็นให้อัตโนมัติ</small>
+                    </span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="set-course-title">ชื่อหลักสูตร / โครงการอบรม <span class="hint">(แสดงบนหัวเว็บและแบบมาตรฐาน)</span></label>
+                <input id="set-course-title" name="course_title" type="text" required />
+              </div>
+
+              <div class="field">
+                <label for="set-org-name">ชื่อโรงเรียน / หน่วยงานผู้จัด</label>
+                <input id="set-org-name" name="organization_name" type="text" />
+              </div>
+
+              <div id="standard-cert-fields" class="stack-md">
+                <div class="field-row">
+                  <div class="field">
+                    <label for="set-signer-name">ชื่อผู้อำนวยการ / ผู้ลงนาม</label>
+                    <input id="set-signer-name" name="signer_name" type="text" />
+                  </div>
+                  <div class="field">
+                    <label for="set-signer-title">ตำแหน่งผู้ลงนาม</label>
+                    <input id="set-signer-title" name="signer_title" type="text" />
+                  </div>
+                </div>
+
+                <hr class="divider" />
+
+                <h4 class="sub-heading-sm">รูปโลโก้โรงเรียน และ ลายเซ็นผู้อำนวยการ (สำหรับแบบมาตรฐาน)</h4>
+                <div class="asset-upload-grid">
+                  <div class="asset-box">
+                    <div class="asset-label">โลโก้โรงเรียน / หน่วยงาน</div>
+                    <div class="asset-preview" id="preview-logo-box">
+                      <span class="small muted">ยังไม่ได้อัปโหลด (ใช้ตรามาตรฐาน)</span>
+                    </div>
+                    <div class="action-row">
+                      <label class="btn btn-outline btn-sm" for="input-upload-logo">อัปโหลดโลโก้</label>
+                      <input id="input-upload-logo" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" class="hidden" />
+                      <button type="button" class="btn btn-danger-outline btn-sm hidden" id="btn-delete-logo">ลบรูป</button>
+                    </div>
+                  </div>
+
+                  <div class="asset-box">
+                    <div class="asset-label">ลายเซ็นผู้อำนวยการ <span class="hint">(แนะนำไฟล์ PNG พื้นหลังโปร่งใส)</span></div>
+                    <div class="asset-preview" id="preview-signature-box">
+                      <span class="small muted">ยังไม่ได้อัปโหลดลายเซ็น</span>
+                    </div>
+                    <div class="action-row">
+                      <label class="btn btn-outline btn-sm" for="input-upload-signature">อัปโหลดลายเซ็น</label>
+                      <input id="input-upload-signature" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" class="hidden" />
+                      <button type="button" class="btn btn-danger-outline btn-sm hidden" id="btn-delete-signature">ลบรูป</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <hr class="divider" />
+
+              <h4 class="sub-heading-sm">กำหนดรูปแบบเลขที่ใบประกาศนียบัตร</h4>
+              <p class="small muted" style="margin:-8px 0 0;">
+                ตั้งค่ารูปแบบเลขรันอัตโนมัติ (เช่น <code>วช.2569/001</code> หรือ <code>001/2569</code>)
+                และยังสามารถคลิก <strong>แก้เลขที่</strong> รายบุคคลได้เองในแท็บ <strong>สรุปผลผู้เข้าอบรม</strong>
+              </p>
+
+              <div class="field-row">
+                <div class="field">
+                  <label for="set-cert-prefix">คำนำหน้าเลขที่ (Prefix) <span class="hint">(เว้นว่างได้)</span></label>
+                  <input id="set-cert-prefix" name="cert_prefix" type="text" placeholder="เช่น วช.2569/ หรือ ศธ 04001/" />
+                </div>
+                <div class="field">
+                  <label for="set-cert-suffix">คำต่อท้ายเลขที่ (Suffix) <span class="hint">(เว้นว่างได้)</span></label>
+                  <input id="set-cert-suffix" name="cert_suffix" type="text" placeholder="เช่น /2569" />
+                </div>
+              </div>
+
+              <div class="field-row">
+                <div class="field">
+                  <label for="set-cert-next">เลขรันเริ่มต้น / ถัดไป</label>
+                  <input id="set-cert-next" name="cert_next_number" type="number" min="1" value="1" />
+                </div>
+                <div class="field">
+                  <label for="set-cert-pad">จำนวนหลักของเลขรัน</label>
+                  <select id="set-cert-pad" name="cert_pad_digits">
+                    <option value="1">1 หลัก (1, 2, 3)</option>
+                    <option value="2">2 หลัก (01, 02, 03)</option>
+                    <option value="3" selected>3 หลัก (001, 002, 003)</option>
+                    <option value="4">4 หลัก (0001, 0002, 0003)</option>
+                    <option value="5">5 หลัก (00001, 00002)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="criteria-preview-box" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+                <span id="cert-format-live-preview">ตัวอย่างเลขที่ถัดไป: <strong>CERT-2569-001</strong></span>
+                <button type="button" class="btn btn-outline btn-sm" id="btn-renumber-all-certs">
+                  รันเลขที่ใหม่ให้ผู้ผ่านเกณฑ์ทั้งหมด
+                </button>
+              </div>
+
+              <hr class="divider" />
+
+              <div class="field">
+                <label for="set-new-password">เปลี่ยนรหัสผ่าน Admin <span class="hint">(เว้นว่างไว้หากไม่ต้องการเปลี่ยน)</span></label>
+                <input id="set-new-password" name="new_password" type="password" placeholder="กรอกรหัสผ่านใหม่ (อย่างน้อย 4 ตัวอักษร)" autocomplete="new-password" />
+              </div>
+
+              <div class="action-row end">
+                <button type="submit" class="btn btn-primary btn-lg">บันทึกการตั้งค่าทั้งหมด</button>
+              </div>
+            </div>
+
+            <!-- Full-Width Visual Template Editor -->
+            <div id="template-editor-card" class="card stack-md settings-span-2 hidden">
+              <div class="section-header" style="margin-bottom:0;">
+                <div>
+                  <h3 class="sub-heading">จัดวางข้อความบนภาพเทมเพลตเกียรติบัตร (ลากวางได้ทันที)</h3>
+                  <p class="small muted">อัปโหลดภาพเกียรติบัตรที่ตกแต่งไว้แล้ว (มีโลโก้ ข้อความ ลายเซ็นครบ) จากนั้นลากกล่อง <strong>ชื่อ-นามสกุล</strong> และ <strong>เลขที่เกียรติบัตร</strong> ไปยังตำแหน่งที่ต้องการ</p>
+                </div>
+                <div class="action-row">
+                  <label class="btn btn-primary btn-sm" for="input-upload-template">📤 อัปโหลดภาพเทมเพลต</label>
+                  <input id="input-upload-template" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" class="hidden" />
+                  <button type="button" class="btn btn-danger-outline btn-sm hidden" id="btn-delete-template">ลบภาพเทมเพลต</button>
+                </div>
+              </div>
+
+              <div id="template-empty-prompt" class="template-drop-empty">
+                <div style="font-size:2rem;">🖼️</div>
+                <strong>ยังไม่ได้อัปโหลดภาพเทมเพลตเกียรติบัตร</strong>
+                <p class="small muted" style="margin:4px 0 12px;">รองรับไฟล์ PNG, JPG, WebP ขนาดไม่เกิน 10 MB (แนะนำ A4 แนวนอน เช่น 2480×1754 px จาก Canva หรือ Photoshop)</p>
+                <label class="btn btn-primary" for="input-upload-template">เลือกไฟล์ภาพเทมเพลต</label>
+              </div>
+
+              <div id="template-editor-workspace" class="template-workspace hidden">
+                <div class="template-stage-col">
+                  <div class="template-stage-hint small muted">
+                    💡 คลิกค้างแล้ว <strong>ลากข้อความ</strong> บนภาพเพื่อปรับตำแหน่งได้เลย (ระบบจะช่วยดูดเข้าเส้นกึ่งกลาง 50% อัตโนมัติ)
+                  </div>
+                  <div id="tpl-editor-stage" class="tpl-editor-stage">
+                    <img id="tpl-editor-img" class="cert-template-bg" alt="ตัวอย่างเทมเพลตเกียรติบัตร" draggable="false" />
+                    <div id="tpl-center-guide" class="tpl-center-guide hidden"></div>
+                    <div id="tpl-drag-name" class="cert-overlay-text tpl-draggable" data-drag-field="name" title="ลากเพื่อย้ายตำแหน่งชื่อ-นามสกุล">
+                      นายสมชาย ใจดี
+                    </div>
+                    <div id="tpl-drag-code" class="cert-overlay-text tpl-draggable" data-drag-field="cert_code" title="ลากเพื่อย้ายตำแหน่งเลขที่เกียรติบัตร">
+                      เลขที่ CERT-2569-001
+                    </div>
+                  </div>
+                </div>
+
+                <div class="template-controls-col stack-md">
+                  <div class="field">
+                    <label for="tpl-font-family">แบบอักษร (Font)</label>
+                    <select id="tpl-font-family">
+                      <option value="Sarabun">Sarabun (สารบรรณ ราชการ/โรงเรียน)</option>
+                      <option value="IBM Plex Sans Thai">IBM Plex Sans Thai (ทันสมัย อ่านง่าย)</option>
+                      <option value="Noto Serif Thai">Noto Serif Thai (มีหัวกึ่งทางการ สง่างาม)</option>
+                    </select>
+                  </div>
+
+                  <!-- Name Overlay Controls -->
+                  <div class="tpl-field-panel">
+                    <div class="tpl-panel-head">
+                      <label class="checkbox-row compact" style="border:none;padding:0;background:transparent;">
+                        <input type="checkbox" id="tpl-name-enabled" checked />
+                        <strong>1. ชื่อ-นามสกุลผู้เข้าอบรม</strong>
+                      </label>
+                      <button type="button" class="chip-btn" id="btn-center-name-x">จัดกึ่งกลาง (50%)</button>
+                    </div>
+                    <div class="tpl-control-grid">
+                      <div class="field">
+                        <label for="tpl-name-x">แนวนอน X (%)</label>
+                        <input id="tpl-name-x" type="number" min="0" max="100" step="0.5" value="50" />
+                      </div>
+                      <div class="field">
+                        <label for="tpl-name-y">แนวตั้ง Y (%)</label>
+                        <input id="tpl-name-y" type="number" min="0" max="100" step="0.5" value="46" />
+                      </div>
+                      <div class="field">
+                        <label for="tpl-name-size">ขนาดตัวอักษร</label>
+                        <input id="tpl-name-size" type="number" min="0.8" max="10" step="0.1" value="4.2" />
+                      </div>
+                      <div class="field">
+                        <label for="tpl-name-align">การจัดแนว</label>
+                        <select id="tpl-name-align">
+                          <option value="center">กึ่งกลาง</option>
+                          <option value="left">ชิดซ้าย</option>
+                          <option value="right">ชิดขวา</option>
+                        </select>
+                      </div>
+                      <div class="field">
+                        <label for="tpl-name-color">สีตัวอักษร</label>
+                        <input id="tpl-name-color" type="color" value="#1e3a8a" class="color-input" />
+                      </div>
+                      <label class="checkbox-row compact" style="align-self:end;">
+                        <input type="checkbox" id="tpl-name-bold" checked />
+                        <span>ตัวหนา</span>
+                      </label>
+                    </div>
+                  </div>
+
+                  <!-- Cert Code Overlay Controls -->
+                  <div class="tpl-field-panel">
+                    <div class="tpl-panel-head">
+                      <label class="checkbox-row compact" style="border:none;padding:0;background:transparent;">
+                        <input type="checkbox" id="tpl-code-enabled" checked />
+                        <strong>2. เลขที่เกียรติบัตร</strong>
+                      </label>
+                      <button type="button" class="chip-btn" id="btn-center-code-x">จัดกึ่งกลาง (50%)</button>
+                    </div>
+                    <div class="field" style="margin-bottom:8px;">
+                      <label for="tpl-code-label">ข้อความหน้าเลขที่ <span class="hint">(เช่น "เลขที่ " หรือเว้นว่าง)</span></label>
+                      <input id="tpl-code-label" type="text" placeholder="เช่น เลขที่ " value="เลขที่ " />
+                    </div>
+                    <div class="tpl-control-grid">
+                      <div class="field">
+                        <label for="tpl-code-x">แนวนอน X (%)</label>
+                        <input id="tpl-code-x" type="number" min="0" max="100" step="0.5" value="82" />
+                      </div>
+                      <div class="field">
+                        <label for="tpl-code-y">แนวตั้ง Y (%)</label>
+                        <input id="tpl-code-y" type="number" min="0" max="100" step="0.5" value="14" />
+                      </div>
+                      <div class="field">
+                        <label for="tpl-code-size">ขนาดตัวอักษร</label>
+                        <input id="tpl-code-size" type="number" min="0.6" max="8" step="0.1" value="1.65" />
+                      </div>
+                      <div class="field">
+                        <label for="tpl-code-align">การจัดแนว</label>
+                        <select id="tpl-code-align">
+                          <option value="center">กึ่งกลาง</option>
+                          <option value="left">ชิดซ้าย</option>
+                          <option value="right">ชิดขวา</option>
+                        </select>
+                      </div>
+                      <div class="field">
+                        <label for="tpl-code-color">สีตัวอักษร</label>
+                        <input id="tpl-code-color" type="color" value="#334155" class="color-input" />
+                      </div>
+                      <label class="checkbox-row compact" style="align-self:end;">
+                        <input type="checkbox" id="tpl-code-bold" />
+                        <span>ตัวหนา</span>
+                      </label>
+                    </div>
+                  </div>
+
+                  <button type="submit" class="btn btn-primary btn-block">💾 บันทึกตำแหน่งและรูปแบบเกียรติบัตร</button>
+                </div>
+              </div>
+            </div>
+          </form>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Native Dialog: Create / Edit Assignment -->
+  <dialog id="dialog-assignment" class="modal-dialog">
+    <form id="form-assignment" class="modal-card stack-md">
+      <div class="modal-header">
+        <h3 id="dialog-assignment-title">สร้างงานใหม่</h3>
+        <button type="button" class="icon-btn" id="btn-close-assignment-dialog" aria-label="ปิดหน้าต่าง">✕</button>
+      </div>
+
+      <input type="hidden" id="assign-id" value="" />
+
+      <div class="field">
+        <label for="assign-title">ชื่องาน <span class="req">*</span></label>
+        <input id="assign-title" type="text" placeholder="เช่น Workshop 5: ออกแบบหน้าแดชบอร์ด" required />
+      </div>
+
+      <div class="field">
+        <label for="assign-desc">รายละเอียด / โจทย์งาน</label>
+        <textarea id="assign-desc" rows="3" placeholder="อธิบายสิ่งที่ผู้เข้าอบรมต้องทำ และรูปแบบลิงก์ที่ต้องการให้ส่ง..."></textarea>
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label for="assign-guide-url">ลิงก์ตัวอย่าง / เอกสารประกอบ <span class="hint">(ไม่บังคับ)</span></label>
+          <input id="assign-guide-url" type="url" placeholder="https://..." />
+        </div>
+        <div class="field">
+          <label for="assign-due-date">กำหนดส่ง <span class="hint">(ไม่บังคับ)</span></label>
+          <input id="assign-due-date" type="date" />
+        </div>
+      </div>
+
+      <div class="toggle-group">
+        <label class="checkbox-row compact">
+          <input type="checkbox" id="assign-required" checked />
+          <span><strong>งานบังคับ (Required)</strong></span>
+        </label>
+        <label class="checkbox-row compact">
+          <input type="checkbox" id="assign-active" checked />
+          <span><strong>เปิดรับส่งงาน</strong></span>
+        </label>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" id="btn-cancel-assignment-dialog">ยกเลิก</button>
+        <button type="submit" class="btn btn-primary">บันทึกงาน</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Native Dialog: Edit Individual Certificate Number & Date -->
+  <dialog id="dialog-cert-edit" class="modal-dialog">
+    <form id="form-cert-edit" class="modal-card stack-md">
+      <div class="modal-header">
+        <h3>กำหนดเลขที่ใบประกาศนียบัตร</h3>
+        <button type="button" class="icon-btn" id="btn-close-cert-dialog" aria-label="ปิดหน้าต่าง">✕</button>
+      </div>
+
+      <input type="hidden" id="edit-cert-trainee-id" value="" />
+      <p class="small muted" id="edit-cert-trainee-label" style="margin:0;"></p>
+
+      <div class="field">
+        <label for="edit-cert-code">เลขที่ใบประกาศนียบัตร <span class="req">*</span></label>
+        <input id="edit-cert-code" type="text" placeholder="เช่น 001/2569 หรือ วช.2569/015" required />
+      </div>
+
+      <div class="field">
+        <label for="edit-cert-date">วันที่ออกใบประกาศนียบัตร <span class="hint">(ไม่บังคับแก้ไข)</span></label>
+        <input id="edit-cert-date" type="date" />
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" id="btn-cancel-cert-dialog">ยกเลิก</button>
+        <button type="submit" class="btn btn-primary">บันทึกเลขที่ใบประกาศฯ</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Native Dialog: Add / Edit Single Trainee -->
+  <dialog id="dialog-trainee" class="modal-dialog">
+    <form id="form-trainee" class="modal-card stack-md">
+      <div class="modal-header">
+        <h3 id="dialog-trainee-title">เพิ่มรายชื่อผู้เข้าอบรม</h3>
+        <button type="button" class="icon-btn" id="btn-close-trainee-dialog" aria-label="ปิดหน้าต่าง">✕</button>
+      </div>
+
+      <input type="hidden" id="trainee-edit-id" value="" />
+
+      <div class="field">
+        <label for="trainee-edit-code">รหัสผู้เข้าอบรม <span class="hint">(เว้นว่างเพื่อให้ระบบออกรหัส TR-XXX อัตโนมัติ)</span></label>
+        <input id="trainee-edit-code" type="text" placeholder="เช่น TR-004 หรือรหัสประจำตัว" />
+      </div>
+
+      <div class="field">
+        <label for="trainee-edit-name">ชื่อ-นามสกุล <span class="req">*</span></label>
+        <input id="trainee-edit-name" type="text" placeholder="เช่น นางสาวสมใจ รักเรียน" required />
+      </div>
+
+      <div class="field">
+        <label for="trainee-edit-dept">โรงเรียน / หน่วยงาน / แผนก <span class="hint">(ไม่บังคับ)</span></label>
+        <input id="trainee-edit-dept" type="text" placeholder="เช่น โรงเรียนตัวอย่างวิทยาคม" />
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" id="btn-cancel-trainee-dialog">ยกเลิก</button>
+        <button type="submit" class="btn btn-primary">บันทึกรายชื่อ</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Native Dialog: Bulk Import Trainees (Excel Copy-Paste / CSV) -->
+  <dialog id="dialog-trainee-import" class="modal-dialog">
+    <form id="form-trainee-import" class="modal-card stack-md">
+      <div class="modal-header">
+        <h3>นำเข้ารายชื่อผู้เข้าอบรมจำนวนมาก</h3>
+        <button type="button" class="icon-btn" id="btn-close-import-dialog" aria-label="ปิดหน้าต่าง">✕</button>
+      </div>
+
+      <div class="small muted" style="line-height:1.6;">
+        สามารถ <strong>คัดลอก (Copy &amp; Paste)</strong> รายชื่อจาก Excel / Google Sheets มาวางด้านล่างได้ทันที หรือเลือกอัปโหลดไฟล์ <code>.csv</code><br/>
+        รองรับทั้งแบบ:
+        <code>รหัส, ชื่อ-นามสกุล, หน่วยงาน</code> •
+        <code>ชื่อ-นามสกุล, หน่วยงาน</code> •
+        หรือใส่เฉพาะ <code>ชื่อ-นามสกุล</code> ทีละบรรทัด (ระบบสร้างรหัส <code>TR-XXX</code> ให้อัตโนมัติ)
+      </div>
+
+      <div class="action-row">
+        <label class="btn btn-outline btn-sm" for="input-import-csv-file">📄 เลือกไฟล์ CSV</label>
+        <input id="input-import-csv-file" type="file" accept=".csv,.tsv,.txt,text/csv,text/plain" class="hidden" />
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-fill-import-sample">ใส่ตัวอย่างข้อมูล</button>
+      </div>
+
+      <div class="field">
+        <label for="import-trainees-text">รายชื่อผู้เข้าอบรม (1 คนต่อ 1 บรรทัด) <span class="req">*</span></label>
+        <textarea id="import-trainees-text" rows="8" placeholder="TR-004, นางสาวสมใจ รักเรียน, โรงเรียนตัวอย่างวิทยาคม&#10;TR-005, นายประเสริฐ ดีมาก, โรงเรียนตัวอย่างวิทยาคม" required></textarea>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" id="btn-cancel-import-dialog">ยกเลิก</button>
+        <button type="submit" class="btn btn-primary">นำเข้ารายชื่อทั้งหมด</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="toast-container no-print" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
