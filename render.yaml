@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: training-reports-portal
+    runtime: python
+    buildCommand: ""
+    startCommand: python3 server.py
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: ADMIN_PASSWORD
+        value: admin1234
+      # หากใช้แผนที่มี Persistent Disk ให้เปิดใช้งาน DATA_DIR และ disk ด้านล่าง
+      # - key: DATA_DIR
+      #   value: /var/data
+    # disk:
+    #   name: training-data
+    #   mountPath: /var/data
+    #   sizeGB: 1
