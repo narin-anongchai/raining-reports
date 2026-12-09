@@ -1,10 +1,23 @@
 import hashlib
+import hmac
 import json
 import os
 import secrets
 import sqlite3
 import threading
 from datetime import datetime, timezone
+
+_THAI_TRANS = str.maketrans("0123456789", "๐๑๒๓๔๕๖๗๘๙")
+_ARABIC_TRANS = str.maketrans("๐๑๒๓๔๕๖๗๘๙", "0123456789")
+
+
+def to_thai_digits(text: str) -> str:
+    return str(text or "").translate(_THAI_TRANS)
+
+
+def to_arabic_digits(text: str) -> str:
+    return str(text or "").translate(_ARABIC_TRANS)
+
 
 _DEFAULT_DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 DB_DIR = os.path.abspath(os.environ.get("DATA_DIR", "").strip() or _DEFAULT_DATA_DIR)
@@ -31,6 +44,14 @@ DEFAULT_TEMPLATE_CONFIG = {
         "bold": False,
         "align": "center",
         "label_prefix": "เลขที่ ",
+    },
+    "qr": {
+        "enabled": True,
+        "x": 91.0,
+        "y": 87.0,
+        "size": 9.5,
+        "show_caption": True,
+        "caption": "สแกนตรวจสอบ",
     },
 }
 
@@ -149,6 +170,8 @@ def init_db() -> None:
                 "cert_suffix": "",
                 "cert_next_number": "1",
                 "cert_pad_digits": "3",
+                "cert_thai_digits": "0",
+                "cert_show_qr": "1",
                 "logo_filename": "",
                 "signature_filename": "",
                 "template_filename": "",
@@ -374,7 +397,46 @@ def sanitize_template_config(raw) -> dict:
             dst["align"] = src["align"]
         if field == "cert_code" and "label_prefix" in src:
             dst["label_prefix"] = str(src.get("label_prefix") or "")[:30]
+
+    qr_src = raw.get("qr")
+    if isinstance(qr_src, dict):
+        qr_dst = cfg["qr"]
+        if "enabled" in qr_src:
+            qr_dst["enabled"] = bool(qr_src["enabled"])
+        for coord in ("x", "y"):
+            try:
+                qr_dst[coord] = round(min(100.0, max(0.0, float(qr_src.get(coord, qr_dst[coord])))), 2)
+            except (TypeError, ValueError):
+                pass
+        try:
+            qr_dst["size"] = round(min(24.0, max(4.0, float(qr_src.get("size", qr_dst["size"])))), 2)
+        except (TypeError, ValueError):
+            pass
+        if "show_caption" in qr_src:
+            qr_dst["show_caption"] = bool(qr_src["show_caption"])
+        if "caption" in qr_src:
+            qr_dst["caption"] = str(qr_src.get("caption") or "")[:30]
     return cfg
+
+
+def make_verify_token(conn: sqlite3.Connection, cert_id: int) -> str:
+    secret = get_settings(conn).get("session_secret", "training-verify-key")
+    sig = hmac.new(secret.encode("utf-8"), f"cert:{cert_id}".encode("utf-8"), hashlib.sha256).hexdigest()[:8]
+    return f"{cert_id}-{sig}"
+
+
+def parse_and_verify_token(conn: sqlite3.Connection, token: str):
+    raw = (token or "").strip()
+    if "-" not in raw:
+        return None
+    part_id, part_sig = raw.split("-", 1)
+    if not part_id.isdigit():
+        return None
+    cert_id = int(part_id)
+    expected = make_verify_token(conn, cert_id)
+    if secrets.compare_digest(raw.lower(), expected.lower()):
+        return cert_id
+    return None
 
 
 def get_public_settings(conn: sqlite3.Connection) -> dict:
@@ -402,6 +464,8 @@ def get_public_settings(conn: sqlite3.Connection) -> dict:
         "cert_suffix": s.get("cert_suffix", ""),
         "cert_next_number": max(1, int(s.get("cert_next_number", "1") or 1)),
         "cert_pad_digits": min(8, max(1, int(s.get("cert_pad_digits", "3") or 3))),
+        "cert_thai_digits": s.get("cert_thai_digits", "0") == "1",
+        "cert_show_qr": s.get("cert_show_qr", "1") == "1",
         "logo_url": f"/api/assets/logo?v={asset_ver}" if has_logo else "",
         "signature_url": f"/api/assets/signature?v={asset_ver}" if has_sig else "",
         "template_url": f"/api/assets/template?v={asset_ver}" if has_tpl else "",
@@ -416,14 +480,17 @@ def generate_next_cert_code(conn: sqlite3.Connection) -> str:
     suffix = s.get("cert_suffix", "")
     num = max(1, int(s.get("cert_next_number", "1") or 1))
     pad = min(8, max(1, int(s.get("cert_pad_digits", "3") or 3)))
+    use_thai = s.get("cert_thai_digits", "0") == "1"
+
+    existing_norm = {
+        to_arabic_digits(r["cert_code"]).upper()
+        for r in conn.execute("SELECT cert_code FROM certificates").fetchall()
+    }
 
     while True:
-        candidate = f"{prefix}{str(num).zfill(pad)}{suffix}"
-        exists = conn.execute(
-            "SELECT 1 FROM certificates WHERE UPPER(cert_code) = UPPER(?)",
-            (candidate,),
-        ).fetchone()
-        if not exists:
+        raw_cand = f"{prefix}{str(num).zfill(pad)}{suffix}"
+        candidate = to_thai_digits(raw_cand) if use_thai else raw_cand
+        if to_arabic_digits(candidate).upper() not in existing_norm:
             conn.execute(
                 "INSERT INTO settings (key, value) VALUES ('cert_next_number', ?) "
                 "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
@@ -478,6 +545,7 @@ def renumber_passed_certificates(conn: sqlite3.Connection) -> int:
     suffix = s.get("cert_suffix", "")
     start_num = max(1, int(s.get("cert_next_number", "1") or 1))
     pad = min(8, max(1, int(s.get("cert_pad_digits", "3") or 3)))
+    use_thai = s.get("cert_thai_digits", "0") == "1"
 
     trainees = conn.execute("SELECT id FROM trainees ORDER BY code ASC, id ASC").fetchall()
     passed_ids = []
@@ -499,7 +567,8 @@ def renumber_passed_certificates(conn: sqlite3.Connection) -> int:
     num = start_num
     for tid in passed_ids:
         while True:
-            candidate = f"{prefix}{str(num).zfill(pad)}{suffix}"
+            raw_cand = f"{prefix}{str(num).zfill(pad)}{suffix}"
+            candidate = to_thai_digits(raw_cand) if use_thai else raw_cand
             clash = conn.execute(
                 "SELECT 1 FROM certificates WHERE UPPER(cert_code) = UPPER(?) AND trainee_id != ?",
                 (candidate, tid),
@@ -583,7 +652,7 @@ def evaluate_trainee_progress(conn: sqlite3.Connection, trainee_id: int) -> dict
         percent = int(round((approved_active / total_active) * 100))
 
     cert = conn.execute(
-        "SELECT cert_code, issued_at FROM certificates WHERE trainee_id = ?",
+        "SELECT id, cert_code, issued_at FROM certificates WHERE trainee_id = ?",
         (trainee_id,),
     ).fetchone()
 
@@ -596,9 +665,20 @@ def evaluate_trainee_progress(conn: sqlite3.Connection, trainee_id: int) -> dict
         )
         conn.commit()
         cert = conn.execute(
-            "SELECT cert_code, issued_at FROM certificates WHERE trainee_id = ?",
+            "SELECT id, cert_code, issued_at FROM certificates WHERE trainee_id = ?",
             (trainee_id,),
         ).fetchone()
+
+    cert_payload = None
+    if passed and cert:
+        display_code = to_thai_digits(cert["cert_code"]) if settings["cert_thai_digits"] else cert["cert_code"]
+        cert_payload = {
+            "id": cert["id"],
+            "cert_code": cert["cert_code"],
+            "display_cert_code": display_code,
+            "issued_at": cert["issued_at"],
+            "verify_token": make_verify_token(conn, cert["id"]),
+        }
 
     return {
         "total_active": total_active,
@@ -612,9 +692,5 @@ def evaluate_trainee_progress(conn: sqlite3.Connection, trainee_id: int) -> dict
         "percent": percent,
         "passed": passed,
         "criteria_label": criteria_label,
-        "certificate": (
-            {"cert_code": cert["cert_code"], "issued_at": cert["issued_at"]}
-            if (passed and cert)
-            else None
-        ),
+        "certificate": cert_payload,
     }

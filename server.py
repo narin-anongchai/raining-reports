@@ -29,9 +29,12 @@ from db import (
     hash_password,
     init_db,
     now_iso,
+    parse_and_verify_token,
     renumber_passed_certificates,
     sanitize_template_config,
     set_trainee_certificate,
+    to_arabic_digits,
+    to_thai_digits,
     verify_password,
 )
 
@@ -400,32 +403,64 @@ class TrainingHandler(BaseHTTPRequestHandler):
                     return self._send_json({"items": items, "assignments": assignments, "allow_peer_view_pending": settings["allow_peer_view_pending"]})
 
                 if path == "/api/certificate/verify":
+                    token = query.get("v", [""])[0].strip()
                     code = query.get("code", [""])[0].strip()
-                    if not code:
-                        return self._send_error_json("กรุณาระบุเลขที่ใบประกาศนียบัตร")
-                    row = conn.execute(
-                        """
-                        SELECT c.cert_code, c.issued_at, t.id AS trainee_id, t.code AS trainee_code, t.name AS trainee_name, t.department
-                        FROM certificates c
-                        JOIN trainees t ON t.id = c.trainee_id
-                        WHERE UPPER(c.cert_code) = UPPER(?)
-                        """,
-                        (code,),
-                    ).fetchone()
+                    if not token and not code:
+                        return self._send_error_json("กรุณาระบุรหัสตรวจสอบหรือเลขที่ใบประกาศนียบัตร")
+
+                    row = None
+                    if token:
+                        cert_id = parse_and_verify_token(conn, token)
+                        if cert_id is not None:
+                            row = conn.execute(
+                                """
+                                SELECT c.id AS cert_id, c.cert_code, c.issued_at,
+                                       t.id AS trainee_id, t.code AS trainee_code, t.name AS trainee_name, t.department
+                                FROM certificates c
+                                JOIN trainees t ON t.id = c.trainee_id
+                                WHERE c.id = ?
+                                """,
+                                (cert_id,),
+                            ).fetchone()
+
+                    if row is None and code:
+                        norm_code = to_arabic_digits(code).upper()
+                        candidates = conn.execute(
+                            """
+                            SELECT c.id AS cert_id, c.cert_code, c.issued_at,
+                                   t.id AS trainee_id, t.code AS trainee_code, t.name AS trainee_name, t.department
+                            FROM certificates c
+                            JOIN trainees t ON t.id = c.trainee_id
+                            """
+                        ).fetchall()
+                        for cand in candidates:
+                            if to_arabic_digits(cand["cert_code"]).upper() == norm_code:
+                                row = cand
+                                break
+
                     if not row:
-                        return self._send_error_json("ไม่พบใบประกาศนียบัตรนี้ในระบบ", HTTPStatus.NOT_FOUND)
+                        return self._send_error_json("ไม่พบใบประกาศนียบัตรนี้ในระบบ หรือรหัสตรวจสอบไม่ถูกต้อง", HTTPStatus.NOT_FOUND)
+
                     progress = evaluate_trainee_progress(conn, row["trainee_id"])
                     settings = get_public_settings(conn)
+                    display_code = to_thai_digits(row["cert_code"]) if settings["cert_thai_digits"] else row["cert_code"]
                     return self._send_json(
                         {
                             "valid": progress["passed"],
                             "cert_code": row["cert_code"],
+                            "display_cert_code": display_code,
                             "issued_at": row["issued_at"],
                             "trainee_name": row["trainee_name"],
                             "trainee_code": row["trainee_code"],
                             "department": row["department"],
                             "course_title": settings["course_title"],
                             "organization_name": settings["organization_name"],
+                            "signer_name": settings["signer_name"],
+                            "signer_title": settings["signer_title"],
+                            "approved_active": progress["approved_active"],
+                            "target_count": progress["target_count"],
+                            "cert_thai_digits": settings["cert_thai_digits"],
+                            "logo_url": settings["logo_url"],
                         }
                     )
 
@@ -1049,6 +1084,8 @@ class TrainingHandler(BaseHTTPRequestHandler):
                         "cert_suffix": str(body.get("cert_suffix", "") or "")[:40],
                         "cert_next_number": str(cert_next_num),
                         "cert_pad_digits": str(cert_pad_digits),
+                        "cert_thai_digits": "1" if body.get("cert_thai_digits", False) else "0",
+                        "cert_show_qr": "1" if body.get("cert_show_qr", True) else "0",
                         "cert_mode": cert_mode,
                     }
 
