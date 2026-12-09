@@ -125,9 +125,41 @@
     return data;
   }
 
+  function toThaiDigits(str) {
+    const thai = "๐๑๒๓๔๕๖๗๘๙";
+    return String(str ?? "").replace(/[0-9]/g, (d) => thai[Number(d)]);
+  }
+
+  function formatCertCodeForDisplay(cert, settings) {
+    if (!cert) return "";
+    if (cert.display_cert_code) return cert.display_cert_code;
+    return settings?.cert_thai_digits ? toThaiDigits(cert.cert_code) : cert.cert_code;
+  }
+
+  function buildCertificateVerifyUrl(cert) {
+    const origin = window.location.origin;
+    if (cert?.verify_token) {
+      return `${origin}/?v=${encodeURIComponent(cert.verify_token)}`;
+    }
+    if (cert?.cert_code) {
+      return `${origin}/?verify=${encodeURIComponent(cert.cert_code)}`;
+    }
+    return `${origin}/?v=sample`;
+  }
+
   // ---------- Bootstrap ----------
   async function bootstrap() {
     bindStaticEvents();
+
+    // Check if opened via QR-Code verification link (?v=... or ?verify=...)
+    const params = new URLSearchParams(window.location.search);
+    const verifyToken = (params.get("v") || "").trim();
+    const verifyCode = (params.get("verify") || "").trim();
+    if (verifyToken || verifyCode) {
+      await renderPublicVerifyPage(verifyToken, verifyCode);
+      return;
+    }
+
     try {
       const cfg = await api("/api/config");
       state.config = cfg;
@@ -147,6 +179,79 @@
           <p class="muted">${esc(err.message)}</p>
           <button class="btn btn-primary" onclick="location.reload()">ลองใหม่อีกครั้ง</button>
         </div>
+      `;
+    }
+  }
+
+  async function renderPublicVerifyPage(token, code) {
+    $("loading-view").classList.add("hidden");
+    $("auth-view").classList.add("hidden");
+    $("workspace-view").classList.add("hidden");
+    const view = $("verify-view");
+    const card = $("verify-card-body");
+    view.classList.remove("hidden");
+    card.innerHTML = `<div class="spinner" style="margin:24px auto;"></div><p class="muted">กำลังตรวจสอบความถูกต้องของเกียรติบัตร...</p>`;
+
+    try {
+      const qs = token ? `v=${encodeURIComponent(token)}` : `code=${encodeURIComponent(code)}`;
+      const res = await api(`/api/certificate/verify?${qs}`);
+      const issuedStr = res.cert_thai_digits
+        ? toThaiDigits(formatThaiLongDate(res.issued_at))
+        : formatThaiLongDate(res.issued_at);
+      const passedStr = res.cert_thai_digits
+        ? `${toThaiDigits(res.approved_active)} / ${toThaiDigits(res.target_count)} งาน`
+        : `${res.approved_active} / ${res.target_count} งาน`;
+
+      document.title = `ตรวจสอบเกียรติบัตร ${res.display_cert_code || res.cert_code}`;
+      card.innerHTML = `
+        <img src="/school-logo.png" alt="โลโก้โรงเรียน" class="verify-logo" />
+        <div class="small muted">${esc(res.organization_name || "ระบบตรวจสอบเกียรติบัตร")}</div>
+        <h2 style="margin:6px 0 4px;">ผลการตรวจสอบเกียรติบัตร</h2>
+        <div class="verify-badge ${res.valid ? "valid" : "invalid"}">
+          ${res.valid ? "✓ เกียรติบัตรฉบับจริง ผ่านการยืนยันจากระบบ" : "⚠ สถานะยังไม่ผ่านเกณฑ์ในขณะนี้"}
+        </div>
+
+        <div class="verify-details">
+          <div class="verify-row">
+            <span>เลขที่เกียรติบัตร</span>
+            <strong>${esc(res.display_cert_code || res.cert_code)}</strong>
+          </div>
+          <div class="verify-row">
+            <span>ผู้ได้รับเกียรติบัตร</span>
+            <strong>${esc(res.trainee_name)}</strong>
+          </div>
+          <div class="verify-row">
+            <span>รหัสผู้เข้าอบรม</span>
+            <strong>${esc(res.trainee_code)}</strong>
+          </div>
+          ${
+            res.department
+              ? `<div class="verify-row"><span>โรงเรียน / หน่วยงาน</span><strong>${esc(res.department)}</strong></div>`
+              : ""
+          }
+          <div class="verify-row">
+            <span>หลักสูตรการอบรม</span>
+            <strong>${esc(res.course_title)}</strong>
+          </div>
+          <div class="verify-row">
+            <span>วันที่ออกเกียรติบัตร</span>
+            <strong>${esc(issuedStr)}</strong>
+          </div>
+          <div class="verify-row">
+            <span>ผลงานที่ผ่านการยืนยัน</span>
+            <strong>${esc(passedStr)}</strong>
+          </div>
+        </div>
+
+        <a href="/" class="btn btn-primary btn-block">เข้าสู่หน้าหลักระบบส่งงานอบรม</a>
+      `;
+    } catch (err) {
+      card.innerHTML = `
+        <img src="/school-logo.png" alt="โลโก้โรงเรียน" class="verify-logo" />
+        <h2 style="margin:6px 0 4px;">ผลการตรวจสอบเกียรติบัตร</h2>
+        <div class="verify-badge invalid">✕ ไม่พบข้อมูลเกียรติบัตรนี้ในระบบ</div>
+        <p class="muted" style="margin:0 0 20px;">${esc(err.message)}</p>
+        <a href="/" class="btn btn-primary btn-block">กลับสู่หน้าหลัก</a>
       `;
     }
   }
@@ -432,6 +537,7 @@
     $("set-cert-suffix").addEventListener("input", updateCertFormatPreview);
     $("set-cert-next").addEventListener("input", updateCertFormatPreview);
     $("set-cert-pad").addEventListener("change", updateCertFormatPreview);
+    $("set-cert-thai-digits").addEventListener("change", updateCertFormatPreview);
     $("form-admin-settings").addEventListener("submit", handleSaveSettings);
 
     // Logo, signature & certificate template uploads
@@ -452,6 +558,7 @@
       "tpl-font-family",
       "tpl-name-enabled", "tpl-name-x", "tpl-name-y", "tpl-name-size", "tpl-name-align", "tpl-name-color", "tpl-name-bold",
       "tpl-code-enabled", "tpl-code-label", "tpl-code-x", "tpl-code-y", "tpl-code-size", "tpl-code-align", "tpl-code-color", "tpl-code-bold",
+      "tpl-qr-enabled", "tpl-qr-x", "tpl-qr-y", "tpl-qr-size", "tpl-qr-caption",
     ];
     tplControlIds.forEach((id) => {
       const el = $(id);
@@ -468,8 +575,24 @@
       $("tpl-code-align").value = "center";
       renderTemplateEditorPreview();
     });
+    $("btn-qr-bottom-left").addEventListener("click", () => {
+      $("tpl-qr-x").value = "9";
+      $("tpl-qr-y").value = "87";
+      renderTemplateEditorPreview();
+    });
+    $("btn-qr-bottom-center").addEventListener("click", () => {
+      $("tpl-qr-x").value = "50";
+      $("tpl-qr-y").value = "88";
+      renderTemplateEditorPreview();
+    });
+    $("btn-qr-bottom-right").addEventListener("click", () => {
+      $("tpl-qr-x").value = "91";
+      $("tpl-qr-y").value = "87";
+      renderTemplateEditorPreview();
+    });
     setupTemplateDrag($("tpl-drag-name"), "name");
     setupTemplateDrag($("tpl-drag-code"), "cert_code");
+    setupTemplateDrag($("tpl-drag-qr"), "qr");
 
     // Individual certificate number dialog
     $("btn-close-cert-dialog").addEventListener("click", () => $("dialog-cert-edit").close());
@@ -555,7 +678,7 @@
         <span>
           ${progress.pending_active > 0 ? `รอ Admin ตรวจ ${progress.pending_active} งาน` : ""}
           ${progress.revision_active > 0 ? ` • ต้องแก้ไข ${progress.revision_active} งาน` : ""}
-          ${progress.passed && progress.certificate ? `เลขที่ใบประกาศฯ: <strong>${esc(progress.certificate.cert_code)}</strong>` : `${progress.percent}%`}
+          ${progress.passed && progress.certificate ? `เลขที่ใบประกาศฯ: <strong>${esc(formatCertCodeForDisplay(progress.certificate, data.settings))}</strong>` : `${progress.percent}%`}
         </span>
       </div>
     `;
@@ -828,13 +951,17 @@
     $("certificate-paper").classList.toggle("hidden", useTemplate);
     $("certificate-template-paper").classList.toggle("hidden", !useTemplate);
 
+    const displayCertCode = formatCertCodeForDisplay(progress.certificate, settings);
+    const verifyUrl = buildCertificateVerifyUrl(progress.certificate);
+
     if (useTemplate) {
       const cfg = settings.cert_template_config || {};
       const font = cfg.font_family || "Sarabun";
       $("cert-template-bg").src = settings.template_url;
       applyOverlayStyle($("cert-overlay-name"), cfg.name, font, trainee.name);
       const codePrefix = cfg.cert_code?.label_prefix ?? "เลขที่ ";
-      applyOverlayStyle($("cert-overlay-code"), cfg.cert_code, font, `${codePrefix}${progress.certificate.cert_code}`);
+      applyOverlayStyle($("cert-overlay-code"), cfg.cert_code, font, `${codePrefix}${displayCertCode}`);
+      applyQrOverlayStyle($("cert-overlay-qr"), $("cert-overlay-qr-img"), $("cert-overlay-qr-caption"), cfg.qr, verifyUrl);
       return;
     }
 
@@ -847,11 +974,21 @@
       .filter(Boolean)
       .join(" • ");
     $("cert-course-name").textContent = settings.course_title || "หลักสูตรการอบรม";
-    $("cert-issued-date").textContent = formatThaiLongDate(progress.certificate.issued_at);
-    $("cert-code-value").textContent = progress.certificate.cert_code;
-    $("cert-criteria-note").textContent = `ผ่านการยืนยัน ${progress.approved_active} งานตามเกณฑ์`;
+    const issuedText = formatThaiLongDate(progress.certificate.issued_at);
+    $("cert-issued-date").textContent = settings.cert_thai_digits ? toThaiDigits(issuedText) : issuedText;
+    $("cert-code-value").textContent = displayCertCode;
+    const approvedText = settings.cert_thai_digits ? toThaiDigits(progress.approved_active) : progress.approved_active;
+    $("cert-criteria-note").textContent = `ผ่านการยืนยัน ${approvedText} งานตามเกณฑ์`;
     $("cert-signer-name").textContent = settings.signer_name || "ผู้ดูแลหลักสูตร";
     $("cert-signer-title").textContent = settings.signer_title || "ผู้อำนวยการหลักสูตร";
+
+    // Standard Certificate bottom-edge QR Code
+    const stdQrWrap = $("cert-std-qr-wrap");
+    const showStdQr = settings.cert_show_qr !== false && typeof window.SimpleQR !== "undefined";
+    stdQrWrap.classList.toggle("hidden", !showStdQr);
+    if (showStdQr) {
+      $("cert-std-qr-img").src = window.SimpleQR.toSvgDataUrl(verifyUrl, 2, "#0f172a", "#ffffff");
+    }
 
     // School logo or fallback default seal
     const logoImg = $("cert-logo-img");
@@ -900,6 +1037,26 @@
     el.style.fontWeight = fieldCfg.bold ? "700" : "400";
     el.style.fontFamily = resolveThaiFontStack(fontFamily);
     el.style.textAlign = align;
+  }
+
+  function applyQrOverlayStyle(wrapEl, imgEl, capEl, qrCfg, verifyUrl) {
+    if (!wrapEl || !imgEl) return;
+    const cfg = qrCfg || { enabled: true, x: 91, y: 87, size: 9.5, show_caption: true, caption: "สแกนตรวจสอบ" };
+    if (cfg.enabled === false || typeof window.SimpleQR === "undefined") {
+      wrapEl.classList.add("hidden");
+      return;
+    }
+    wrapEl.classList.remove("hidden");
+    wrapEl.style.left = `${cfg.x ?? 91}%`;
+    wrapEl.style.top = `${cfg.y ?? 87}%`;
+    wrapEl.style.width = `${cfg.size ?? 9.5}cqw`;
+    imgEl.src = window.SimpleQR.toSvgDataUrl(verifyUrl, 2, "#0f172a", "#ffffff");
+    if (capEl) {
+      const cap = (cfg.caption ?? "สแกนตรวจสอบ").trim();
+      const showCap = cfg.show_caption !== false && Boolean(cap);
+      capEl.classList.toggle("hidden", !showCap);
+      capEl.textContent = cap;
+    }
   }
 
   function loadImageAsync(url) {
@@ -964,7 +1121,39 @@
 
       drawOverlayField(cfg.name, trainee.name);
       const codePrefix = cfg.cert_code?.label_prefix ?? "เลขที่ ";
-      drawOverlayField(cfg.cert_code, `${codePrefix}${progress.certificate.cert_code}`);
+      const displayCode = formatCertCodeForDisplay(progress.certificate, settings);
+      drawOverlayField(cfg.cert_code, `${codePrefix}${displayCode}`);
+
+      // Draw QR-Code onto custom template PNG at native high resolution
+      const qrCfg = cfg.qr;
+      if (qrCfg && qrCfg.enabled !== false && typeof window.SimpleQR !== "undefined") {
+        const verifyUrl = buildCertificateVerifyUrl(progress.certificate);
+        const boxW = (Number(qrCfg.size || 9.5) / 100) * canvas.width;
+        const pad = 0.0045 * canvas.width;
+        const qrDrawSize = Math.max(24, boxW - pad * 2);
+        const cap = (qrCfg.caption ?? "สแกนตรวจสอบ").trim();
+        const showCap = qrCfg.show_caption !== false && Boolean(cap);
+        const capFontPx = 0.0085 * canvas.width;
+        const capArea = showCap ? capFontPx * 1.45 : 0;
+        const boxH = qrDrawSize + pad * 2 + capArea;
+        const cx = (Number(qrCfg.x ?? 91) / 100) * canvas.width;
+        const cy = (Number(qrCfg.y ?? 87) / 100) * canvas.height;
+        const bx = cx - boxW / 2;
+        const by = cy - boxH / 2;
+
+        ctx.save();
+        ctx.fillStyle = "rgba(255,255,255,0.96)";
+        ctx.fillRect(bx, by, boxW, boxH);
+        window.SimpleQR.drawToCanvas(ctx, verifyUrl, bx + pad, by + pad, qrDrawSize, 2, "#0f172a", "#ffffff");
+        if (showCap) {
+          ctx.fillStyle = "#1e293b";
+          ctx.font = `600 ${capFontPx}px ${fontStack}`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(cap, cx, by + pad + qrDrawSize + capArea * 0.55);
+        }
+        ctx.restore();
+      }
 
       const a = document.createElement("a");
       a.download = `certificate-${trainee.code}.png`;
@@ -1089,21 +1278,50 @@
       ctx.fillText(line, canvas.width / 2, 760 + i * 50);
     });
 
+    const issuedDatePng = formatThaiLongDate(progress.certificate.issued_at);
     ctx.fillStyle = "#334155";
     ctx.font = `600 28px ${fontFamily}`;
-    ctx.fillText(`ให้ไว้ ณ วันที่ ${formatThaiLongDate(progress.certificate.issued_at)}`, canvas.width / 2, 875);
+    ctx.fillText(
+      `ให้ไว้ ณ วันที่ ${settings.cert_thai_digits ? toThaiDigits(issuedDatePng) : issuedDatePng}`,
+      canvas.width / 2,
+      875
+    );
 
-    // Footer left: cert code
+    // Footer left: QR Code + cert code
+    const displayCertCodeStd = formatCertCodeForDisplay(progress.certificate, settings);
+    const showStdQr = settings.cert_show_qr !== false && typeof window.SimpleQR !== "undefined";
+    let textLeftX = 140;
+    if (showStdQr) {
+      const verifyUrl = buildCertificateVerifyUrl(progress.certificate);
+      const qrBoxX = 134;
+      const qrBoxY = 984;
+      const qrSize = 132;
+      ctx.save();
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(qrBoxX - 8, qrBoxY - 8, qrSize + 16, qrSize + 38);
+      ctx.strokeStyle = "#cbd5e1";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(qrBoxX - 8, qrBoxY - 8, qrSize + 16, qrSize + 38);
+      window.SimpleQR.drawToCanvas(ctx, verifyUrl, qrBoxX, qrBoxY, qrSize, 2, "#0f172a", "#ffffff");
+      ctx.fillStyle = "#334155";
+      ctx.font = `600 16px ${fontFamily}`;
+      ctx.textAlign = "center";
+      ctx.fillText("สแกนตรวจสอบ", qrBoxX + qrSize / 2, qrBoxY + qrSize + 20);
+      ctx.restore();
+      textLeftX = qrBoxX + qrSize + 34;
+    }
+
     ctx.textAlign = "left";
     ctx.fillStyle = "#64748b";
     ctx.font = `500 20px ${fontFamily}`;
-    ctx.fillText("เลขที่ใบประกาศนียบัตร", 140, 1040);
+    ctx.fillText("เลขที่ใบประกาศนียบัตร", textLeftX, 1040);
     ctx.fillStyle = "#1e3a8a";
-    ctx.font = `700 26px ui-monospace, monospace`;
-    ctx.fillText(progress.certificate.cert_code, 140, 1076);
+    ctx.font = `700 26px ${fontFamily}`;
+    ctx.fillText(displayCertCodeStd, textLeftX, 1078);
     ctx.fillStyle = "#64748b";
     ctx.font = `400 20px ${fontFamily}`;
-    ctx.fillText(`ผ่านการยืนยัน ${progress.approved_active} งานตามเกณฑ์`, 140, 1110);
+    const approvedPng = settings.cert_thai_digits ? toThaiDigits(progress.approved_active) : progress.approved_active;
+    ctx.fillText(`ผ่านการยืนยัน ${approvedPng} งานตามเกณฑ์`, textLeftX, 1112);
 
     // Footer right: director signature image + line + name
     ctx.textAlign = "center";
@@ -1475,7 +1693,7 @@
               ${
                 prog.certificate
                   ? `<div class="action-row" style="gap:6px;">
-                       <code>${esc(prog.certificate.cert_code)}</code>
+                       <code>${esc(formatCertCodeForDisplay(prog.certificate, data.settings))}</code>
                        <button type="button" class="btn btn-ghost btn-sm" data-edit-cert="${t.id}" title="แก้ไขเลขที่ใบประกาศนียบัตร">✎ แก้เลขที่</button>
                      </div>`
                   : `<span class="small muted">-</span>`
@@ -1632,6 +1850,8 @@
     $("set-cert-suffix").value = s.cert_suffix ?? "";
     $("set-cert-next").value = s.cert_next_number ?? 1;
     $("set-cert-pad").value = String(s.cert_pad_digits ?? 3);
+    $("set-cert-thai-digits").checked = Boolean(s.cert_thai_digits);
+    $("set-cert-show-qr").checked = s.cert_show_qr !== false;
     $("set-new-password").value = "";
 
     const isTemplate = s.cert_mode === "template";
@@ -1649,6 +1869,7 @@
     const c = cfg || {};
     const nameCfg = c.name || {};
     const codeCfg = c.cert_code || {};
+    const qrCfg = c.qr || {};
     $("tpl-font-family").value = c.font_family || "Sarabun";
 
     $("tpl-name-enabled").checked = nameCfg.enabled !== false;
@@ -1667,9 +1888,16 @@
     $("tpl-code-align").value = codeCfg.align || "center";
     $("tpl-code-color").value = codeCfg.color || "#334155";
     $("tpl-code-bold").checked = Boolean(codeCfg.bold);
+
+    $("tpl-qr-enabled").checked = qrCfg.enabled !== false;
+    $("tpl-qr-x").value = qrCfg.x ?? 91;
+    $("tpl-qr-y").value = qrCfg.y ?? 87;
+    $("tpl-qr-size").value = qrCfg.size ?? 9.5;
+    $("tpl-qr-caption").value = qrCfg.caption ?? "สแกนตรวจสอบ";
   }
 
   function readTemplateConfigFromForm() {
+    const qrCap = $("tpl-qr-caption").value ?? "";
     return {
       font_family: $("tpl-font-family").value || "Sarabun",
       name: {
@@ -1690,6 +1918,14 @@
         align: $("tpl-code-align").value || "center",
         color: $("tpl-code-color").value || "#334155",
         bold: $("tpl-code-bold").checked,
+      },
+      qr: {
+        enabled: $("tpl-qr-enabled").checked,
+        x: Number($("tpl-qr-x").value || 91),
+        y: Number($("tpl-qr-y").value || 87),
+        size: Number($("tpl-qr-size").value || 9.5),
+        show_caption: Boolean(qrCap.trim()),
+        caption: qrCap,
       },
     };
   }
@@ -1721,10 +1957,19 @@
     const suffix = $("set-cert-suffix").value || "";
     const nextNum = Math.max(1, Number($("set-cert-next").value || 1));
     const pad = Math.min(8, Math.max(1, Number($("set-cert-pad").value || 3)));
-    const sampleCode = `${prefix}${String(nextNum).padStart(pad, "0")}${suffix}`;
+    const useThai = $("set-cert-thai-digits").checked;
+    const rawSample = `${prefix}${String(nextNum).padStart(pad, "0")}${suffix}`;
+    const sampleCode = useThai ? toThaiDigits(rawSample) : rawSample;
 
     applyOverlayStyle($("tpl-drag-name"), cfg.name, cfg.font_family, "นายสมชาย ใจดี");
     applyOverlayStyle($("tpl-drag-code"), cfg.cert_code, cfg.font_family, `${cfg.cert_code.label_prefix}${sampleCode}`);
+    applyQrOverlayStyle(
+      $("tpl-drag-qr"),
+      $("tpl-drag-qr-img"),
+      $("tpl-drag-qr-caption"),
+      cfg.qr,
+      `${window.location.origin}/?v=1-demo0001`
+    );
   }
 
   function setupTemplateDrag(el, field) {
@@ -1761,6 +2006,9 @@
       if (field === "name") {
         $("tpl-name-x").value = xRound;
         $("tpl-name-y").value = yRound;
+      } else if (field === "qr") {
+        $("tpl-qr-x").value = xRound;
+        $("tpl-qr-y").value = yRound;
       } else {
         $("tpl-code-x").value = xRound;
         $("tpl-code-y").value = yRound;
@@ -1812,7 +2060,9 @@
     const suffix = $("set-cert-suffix").value || "";
     const nextNum = Math.max(1, Number($("set-cert-next").value || 1));
     const pad = Math.min(8, Math.max(1, Number($("set-cert-pad").value || 3)));
-    const sample = `${prefix}${String(nextNum).padStart(pad, "0")}${suffix}`;
+    const useThai = $("set-cert-thai-digits").checked;
+    const rawSample = `${prefix}${String(nextNum).padStart(pad, "0")}${suffix}`;
+    const sample = useThai ? toThaiDigits(rawSample) : rawSample;
     $("cert-format-live-preview").innerHTML = `ตัวอย่างเลขที่ถัดไป: <strong>${esc(sample)}</strong>`;
     if ($("radio-cert-mode-template").checked) {
       renderTemplateEditorPreview();
@@ -1974,6 +2224,8 @@
       cert_suffix: $("set-cert-suffix").value,
       cert_next_number: Number($("set-cert-next").value || 1),
       cert_pad_digits: Number($("set-cert-pad").value || 3),
+      cert_thai_digits: $("set-cert-thai-digits").checked,
+      cert_show_qr: $("set-cert-show-qr").checked,
       cert_mode: $("radio-cert-mode-template").checked ? "template" : "standard",
       cert_template_config: readTemplateConfigFromForm(),
       new_password: $("set-new-password").value,

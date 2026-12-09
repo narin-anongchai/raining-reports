@@ -18,6 +18,11 @@
       <p class="muted">กำลังเชื่อมต่อระบบส่งงานอบรม...</p>
     </div>
 
+    <!-- Public Certificate Verification View (opened when scanning QR code) -->
+    <main id="verify-view" class="verify-shell hidden">
+      <div class="card verify-card" id="verify-card-body"></div>
+    </main>
+
     <!-- Auth / Landing View -->
     <main id="auth-view" class="auth-layout hidden">
       <section class="auth-hero">
@@ -268,10 +273,16 @@
                   </div>
 
                   <div class="cert-footer">
-                    <div class="cert-verify">
-                      <div class="cert-code-label">เลขที่ใบประกาศนียบัตร</div>
-                      <div class="cert-code-value" id="cert-code-value">CERT-XXXX</div>
-                      <div class="cert-criteria-note" id="cert-criteria-note"></div>
+                    <div class="cert-verify-group">
+                      <div class="cert-std-qr-wrap" id="cert-std-qr-wrap">
+                        <img id="cert-std-qr-img" class="cert-std-qr-img" alt="QR Code ตรวจสอบเกียรติบัตร" />
+                        <div class="cert-std-qr-caption">สแกนตรวจสอบ</div>
+                      </div>
+                      <div class="cert-verify">
+                        <div class="cert-code-label">เลขที่ใบประกาศนียบัตร</div>
+                        <div class="cert-code-value" id="cert-code-value">CERT-XXXX</div>
+                        <div class="cert-criteria-note" id="cert-criteria-note"></div>
+                      </div>
                     </div>
                     <div class="cert-signature">
                       <div class="cert-sig-img-wrap">
@@ -290,6 +301,10 @@
               <img id="cert-template-bg" class="cert-template-bg" alt="เทมเพลตเกียรติบัตร" />
               <div id="cert-overlay-name" class="cert-overlay-text"></div>
               <div id="cert-overlay-code" class="cert-overlay-text"></div>
+              <div id="cert-overlay-qr" class="cert-overlay-qr hidden">
+                <img id="cert-overlay-qr-img" class="cert-overlay-qr-img" alt="QR Code ตรวจสอบเกียรติบัตร" />
+                <div id="cert-overlay-qr-caption" class="cert-overlay-qr-caption"></div>
+              </div>
             </article>
           </div>
         </section>
@@ -518,6 +533,22 @@
                 </div>
               </div>
 
+              <label class="checkbox-row">
+                <input type="checkbox" id="set-cert-thai-digits" name="cert_thai_digits" />
+                <span>
+                  <strong>แปลงเลขที่ใบประกาศนียบัตรเป็นเลขไทย (๐-๙)</strong>
+                  <small>เช่น <code>วช.๒๕๖๙/๐๐๑</code> หรือ <code>๐๐๑/๒๕๖๙</code> (ระบบตรวจสอบย้อนหลังรองรับทั้งเลขไทยและเลขอารบิก)</small>
+                </span>
+              </label>
+
+              <label class="checkbox-row">
+                <input type="checkbox" id="set-cert-show-qr" name="cert_show_qr" checked />
+                <span>
+                  <strong>แสดง QR-Code ตรวจสอบย้อนกลับขอบล่างของเกียรติบัตร (แบบมาตรฐาน)</strong>
+                  <small>เมื่อสแกนด้วยมือถือจะเปิดหน้ายืนยันความถูกต้องของเกียรติบัตรฉบับจริงทันที</small>
+                </span>
+              </label>
+
               <div class="criteria-preview-box" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
                 <span id="cert-format-live-preview">ตัวอย่างเลขที่ถัดไป: <strong>CERT-2569-001</strong></span>
                 <button type="button" class="btn btn-outline btn-sm" id="btn-renumber-all-certs">
@@ -571,6 +602,10 @@
                     </div>
                     <div id="tpl-drag-code" class="cert-overlay-text tpl-draggable" data-drag-field="cert_code" title="ลากเพื่อย้ายตำแหน่งเลขที่เกียรติบัตร">
                       เลขที่ CERT-2569-001
+                    </div>
+                    <div id="tpl-drag-qr" class="cert-overlay-qr tpl-draggable tpl-draggable-qr" data-drag-field="qr" title="ลากเพื่อย้ายตำแหน่ง QR-Code ตรวจสอบย้อนกลับ">
+                      <img id="tpl-drag-qr-img" class="cert-overlay-qr-img" alt="ตัวอย่าง QR Code" draggable="false" />
+                      <div id="tpl-drag-qr-caption" class="cert-overlay-qr-caption">สแกนตรวจสอบ</div>
                     </div>
                   </div>
                 </div>
@@ -668,6 +703,39 @@
                         <input type="checkbox" id="tpl-code-bold" />
                         <span>ตัวหนา</span>
                       </label>
+                    </div>
+                  </div>
+
+                  <!-- QR Code Overlay Controls -->
+                  <div class="tpl-field-panel">
+                    <div class="tpl-panel-head">
+                      <label class="checkbox-row compact" style="border:none;padding:0;background:transparent;">
+                        <input type="checkbox" id="tpl-qr-enabled" checked />
+                        <strong>3. QR-Code ตรวจสอบย้อนกลับ</strong>
+                      </label>
+                    </div>
+                    <div class="action-row" style="gap:6px;margin-bottom:8px;">
+                      <button type="button" class="chip-btn" id="btn-qr-bottom-left">ขอบล่างซ้าย</button>
+                      <button type="button" class="chip-btn" id="btn-qr-bottom-center">ขอบล่างกลาง</button>
+                      <button type="button" class="chip-btn" id="btn-qr-bottom-right">ขอบล่างขวา</button>
+                    </div>
+                    <div class="tpl-control-grid">
+                      <div class="field">
+                        <label for="tpl-qr-x">แนวนอน X (%)</label>
+                        <input id="tpl-qr-x" type="number" min="0" max="100" step="any" value="91" />
+                      </div>
+                      <div class="field">
+                        <label for="tpl-qr-y">แนวตั้ง Y (%)</label>
+                        <input id="tpl-qr-y" type="number" min="0" max="100" step="any" value="87" />
+                      </div>
+                      <div class="field">
+                        <label for="tpl-qr-size">ขนาด QR (%)</label>
+                        <input id="tpl-qr-size" type="number" min="4" max="24" step="any" value="9.5" />
+                      </div>
+                      <div class="field">
+                        <label for="tpl-qr-caption">ข้อความใต้ QR</label>
+                        <input id="tpl-qr-caption" type="text" placeholder="สแกนตรวจสอบ" value="สแกนตรวจสอบ" />
+                      </div>
                     </div>
                   </div>
 
@@ -827,6 +895,7 @@
   <!-- Toast Container -->
   <div id="toast-container" class="toast-container no-print" aria-live="polite" aria-atomic="true"></div>
 
+  <script src="/qrcode.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>
